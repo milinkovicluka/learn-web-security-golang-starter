@@ -10,10 +10,20 @@ import (
 	"github.com/bootdotdev/learn-web-security/internal/textutils"
 )
 
+const (
+	serverErrorTitle   = "Something Went Wrong"
+	serverErrorMessage = "The request failed. Try again, or return to the store."
+)
+
+func isServerError(code int) bool {
+	return code >= 500 && code <= 599
+}
+
 func RespondWithError(responseWriter http.ResponseWriter, code int, message string) {
 	message = textutils.StripANSI(message)
-	if code >= 500 {
+	if isServerError(code) {
 		fmt.Printf("Responding with error code %v, message: %v\n", code, message)
+		message = serverErrorMessage
 	}
 	RespondWithJSON(responseWriter, code, map[string]string{"error": message})
 }
@@ -28,6 +38,11 @@ func RespondWithJSON(responseWriter http.ResponseWriter, code int, payload any) 
 }
 
 func RespondWithErrorPage(responseWriter http.ResponseWriter, renderer *templates.Renderer, statusCode int, title, message string) error {
+	if isServerError(statusCode) {
+		fmt.Printf("Responding with error page %v, title: %v, message: %v\n", statusCode, title, textutils.StripANSI(message))
+		title = serverErrorTitle
+		message = serverErrorMessage
+	}
 	return renderer.Render(responseWriter, statusCode, "error", templates.ErrorPage{
 		Title:      title,
 		StatusCode: statusCode,
