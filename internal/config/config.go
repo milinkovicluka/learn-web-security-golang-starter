@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/joho/godotenv"
 )
 
 const (
@@ -27,6 +29,7 @@ const (
 
 type Config struct {
 	PawPalAPIKey               string
+	DownloadSigningKey         [32]byte
 	AppOrigin                  string
 	Port                       int
 	DatabasePath               string
@@ -43,15 +46,27 @@ type AttackerLabConfig struct {
 }
 
 func Load(workingDirectory string) (Config, error) {
-	return Parse(processEnvironment(), workingDirectory)
+	environment, err := loadEnvironment(workingDirectory)
+	if err != nil {
+		return Config{}, err
+	}
+	return Parse(environment, workingDirectory)
 }
 
 func LoadAttackerLab(workingDirectory string) (AttackerLabConfig, error) {
-	return ParseAttackerLab(processEnvironment())
+	environment, err := loadEnvironment(workingDirectory)
+	if err != nil {
+		return AttackerLabConfig{}, err
+	}
+	return ParseAttackerLab(environment)
 }
 
 func Parse(environment map[string]string, workingDirectory string) (Config, error) {
 	pawPalAPIKey, err := requiredValue(environment, "PAWPAL_API_KEY")
+	if err != nil {
+		return Config{}, err
+	}
+	downloadSigningKey, err := parseDownloadSigningKey(environment)
 	if err != nil {
 		return Config{}, err
 	}
@@ -84,6 +99,7 @@ func Parse(environment map[string]string, workingDirectory string) (Config, erro
 
 	return Config{
 		PawPalAPIKey:               pawPalAPIKey,
+		DownloadSigningKey:         downloadSigningKey,
 		AppOrigin:                  appOrigin,
 		Port:                       port,
 		DatabasePath:               databasePath,
@@ -105,6 +121,40 @@ func ParseAttackerLab(environment map[string]string) (AttackerLabConfig, error) 
 		return AttackerLabConfig{}, errors.New("ATTACKER_LAB_PORT must be no greater than 65535")
 	}
 	return AttackerLabConfig{Port: port}, nil
+}
+
+func loadEnvironment(workingDirectory string) (map[string]string, error) {
+	environment := make(map[string]string)
+	envFilePath := filepath.Join(workingDirectory, ".env")
+	if _, err := os.Stat(envFilePath); err == nil {
+		fileValues, err := godotenv.Read(envFilePath)
+		if err != nil {
+			return nil, fmt.Errorf("read .env: %w", err)
+		}
+		for name, value := range fileValues {
+			environment[name] = value
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("check .env: %w", err)
+	}
+	for name, value := range processEnvironment() {
+		environment[name] = value
+	}
+	return environment, nil
+}
+
+func parseDownloadSigningKey(environment map[string]string) ([32]byte, error) {
+	var key [32]byte
+	value, err := requiredValue(environment, "DOWNLOAD_SIGNING_KEY")
+	if err != nil {
+		return key, err
+	}
+	decoded, err := hex.DecodeString(value)
+	if err != nil || len(value) != 64 || len(decoded) != len(key) {
+		return key, errors.New("DOWNLOAD_SIGNING_KEY must be exactly 64 hexadecimal characters")
+	}
+	copy(key[:], decoded)
+	return key, nil
 }
 
 func processEnvironment() map[string]string {
