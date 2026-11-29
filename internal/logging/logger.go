@@ -10,6 +10,17 @@ import (
 	"time"
 )
 
+const redactedValue = "[REDACTED]"
+
+var sensitiveFieldNames = map[string]bool{
+	"sessionId":   true,
+	"resetToken":  true,
+	"resetLink":   true,
+	"secret":      true,
+	"adminNotes":  true,
+	"storagePath": true,
+}
+
 type Logger struct {
 	mutex sync.Mutex
 	file  *os.File
@@ -37,6 +48,11 @@ func (logger *Logger) Event(eventName string, fields map[string]any) error {
 		"event":     eventName,
 	}
 	maps.Copy(record, fields)
+	for fieldName := range record {
+		if sensitiveFieldNames[fieldName] {
+			record[fieldName] = redactedValue
+		}
+	}
 
 	logger.mutex.Lock()
 	defer logger.mutex.Unlock()
