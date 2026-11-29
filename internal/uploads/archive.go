@@ -68,6 +68,12 @@ func ExtractTaxDocumentArchive(encryptionKeyring Keyring, contents []byte, extra
 	plannedEntries := make([]plannedArchiveEntry, 0, len(archiveReader.File))
 	for _, entry := range archiveReader.File {
 		entryDestination := filepath.Join(importDirectory, entry.Name)
+		if filepath.IsAbs(entry.Name) || strings.HasPrefix(entry.Name, "/") ||
+			strings.Contains(entry.Name, `\`) ||
+			!isInsideDirectory(importDirectory, entryDestination) ||
+			entry.Mode()&os.ModeSymlink != 0 {
+			return ExtractedTaxDocumentArchive{}, &ArchiveImportError{Message: "Archive contains an unsafe path.", StatusCode: 400}
+		}
 		if isIgnoredArchiveEntry(entry.Name) {
 			continue
 		}
@@ -139,6 +145,14 @@ func ExtractTaxDocumentArchive(encryptionKeyring Keyring, contents []byte, extra
 		}
 	}
 	return archive, nil
+}
+
+func isInsideDirectory(directory, candidatePath string) bool {
+	relativePath, err := filepath.Rel(directory, candidatePath)
+	if err != nil || relativePath == "." || relativePath == ".." || filepath.IsAbs(relativePath) {
+		return false
+	}
+	return !strings.HasPrefix(relativePath, ".."+string(filepath.Separator))
 }
 
 func isIgnoredArchiveEntry(entryName string) bool {
