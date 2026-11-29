@@ -9,6 +9,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -247,4 +248,40 @@ func boolToInt64(value bool) int64 {
 		return 1
 	}
 	return 0
+}
+
+func requireTrustedSource(appOrigin string, renderer *templates.Renderer) middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
+			if request.Method != http.MethodPost {
+				next.ServeHTTP(responseWriter, request)
+				return
+			}
+			if requestSourceOrigin(request) != appOrigin {
+				if err := httpx.RespondWithErrorPage(responseWriter, renderer, http.StatusForbidden, "Forbidden", "This request did not come from Bearly Secure."); err != nil {
+					http.Error(responseWriter, http.StatusText(http.StatusForbidden), http.StatusForbidden)
+				}
+				return
+			}
+			next.ServeHTTP(responseWriter, request)
+		})
+	}
+}
+
+func requestSourceOrigin(request *http.Request) string {
+	if origins := request.Header.Values("Origin"); len(origins) > 0 {
+		if len(origins) != 1 {
+			return ""
+		}
+		return origins[0]
+	}
+	referers := request.Header.Values("Referer")
+	if len(referers) != 1 {
+		return ""
+	}
+	refererURL, err := url.Parse(referers[0])
+	if err != nil || refererURL.Scheme == "" || refererURL.Host == "" || refererURL.User != nil {
+		return ""
+	}
+	return refererURL.Scheme + "://" + refererURL.Host
 }
