@@ -39,7 +39,6 @@ func RespondWithJSON(responseWriter http.ResponseWriter, code int, payload any) 
 
 func RespondWithErrorPage(responseWriter http.ResponseWriter, renderer *templates.Renderer, statusCode int, title, message string) error {
 	if isServerError(statusCode) {
-		fmt.Printf("Responding with error page %v, title: %v, message: %v\n", statusCode, title, textutils.StripANSI(message))
 		title = serverErrorTitle
 		message = serverErrorMessage
 	}
