@@ -1,0 +1,15 @@
+# Version control and local tooling
+.git/
+tmp/
+
+# Local secrets: never send them to the image build
+.env*
+!.env.example
+
+# Logs and generated runtime data
+*.log
+**/*.log
+data/*.sqlite*
+data/bulk-tax-documents/
+data/uploads/*
+!data/uploads/mystery-shack-tax-exemption.pdf
