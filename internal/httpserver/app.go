@@ -213,7 +213,12 @@ func New(database *sql.DB, logger *logging.Logger, options Options) (*Applicatio
 		}
 	})
 
-	dynamicHandler := requireTrustedSource(options.AppOrigin, renderer)(dynamicMux)
+	globalRateLimit := fixedWindowRateLimiter(rateLimitOptions{
+		window:  time.Minute,
+		maximum: 100,
+		key:     clientIPKeyWithTrustedProxies(options.TrustedProxyHops),
+	})
+	dynamicHandler := globalRateLimit(requireTrustedSource(options.AppOrigin, renderer)(dynamicMux))
 
 	mainMux := http.NewServeMux()
 	mainMux.HandleFunc("GET /health", func(responseWriter http.ResponseWriter, _ *http.Request) {
