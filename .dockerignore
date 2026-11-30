@@ -1,6 +1,9 @@
 # Version control and local tooling
 .git/
 tmp/
+*.tmp
+*.swp
+*~
 
 # Local secrets: never send them to the image build
 .env*
