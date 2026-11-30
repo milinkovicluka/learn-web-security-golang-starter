@@ -1,7 +1,9 @@
 package httpserver
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -92,6 +94,10 @@ func (handler *authHandler) Login(responseWriter http.ResponseWriter, request *h
 		if err := handler.renderLogin(responseWriter, http.StatusUnauthorized, "Invalid email or password", returnTo); err != nil {
 			handler.internalError(responseWriter, request, err)
 		}
+		return
+	}
+	if err := handler.upgradePasswordHash(request.Context(), user, password); err != nil {
+		handler.internalError(responseWriter, request, err)
 		return
 	}
 
@@ -291,6 +297,23 @@ func (handler *authHandler) internalError(responseWriter http.ResponseWriter, re
 
 func (handler *authHandler) logAuthenticationEvent(_ *http.Request, eventName string, fields map[string]any) {
 	_ = handler.logger.Event(eventName, fields)
+}
+
+// upgradePasswordHash re-hashes a verified password with the current policy
+// when the stored hash is legacy or uses outdated parameters. Call it only
+// after passwords.Verify has succeeded.
+func (handler *authHandler) upgradePasswordHash(ctx context.Context, user accounts.User, password string) error {
+	if !passwords.NeedsRehash(user.PasswordHash) {
+		return nil
+	}
+	upgradedHash, err := passwords.Hash(password)
+	if err != nil {
+		return fmt.Errorf("rehash password: %w", err)
+	}
+	if err := handler.accounts.UpdatePasswordHash(ctx, user.ID, upgradedHash); err != nil {
+		return fmt.Errorf("store upgraded password hash: %w", err)
+	}
+	return nil
 }
 
 func safeReturnTo(value string) string {

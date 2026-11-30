@@ -13,6 +13,8 @@ import (
 
 const MaxLength = 128
 
+// Current Argon2id password-hashing policy. Hashes created with any other
+// parameters are upgraded by NeedsRehash after a successful login.
 const (
 	argon2idMemoryKiB   = 19 * 1024
 	argon2idIterations  = 2
@@ -64,6 +66,17 @@ func verifyArgon2id(password, encodedHash string) bool {
 	return subtle.ConstantTimeCompare(candidateKey, storedHash.derivedKey) == 1
 }
 
-func NeedsRehash(string) bool {
-	return false
+func NeedsRehash(encodedHash string) bool {
+	if _, legacy := decodeLegacyHash(encodedHash); legacy {
+		return true
+	}
+	storedHash, ok := parseArgon2idHash(encodedHash)
+	if !ok {
+		return false
+	}
+	return storedHash.version != argon2.Version ||
+		storedHash.memoryKiB != argon2idMemoryKiB ||
+		storedHash.iterations != argon2idIterations ||
+		storedHash.parallelism != argon2idParallelism ||
+		len(storedHash.derivedKey) != argon2idKeyLength
 }
