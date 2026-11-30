@@ -257,6 +257,7 @@ func New(database *sql.DB, logger *logging.Logger, options Options) (*Applicatio
 	mainMux.HandleFunc("GET /health", func(responseWriter http.ResponseWriter, _ *http.Request) {
 		httpx.RespondWithJSON(responseWriter, http.StatusOK, map[string]any{"ok": true, "app": "bearly-secure"})
 	})
+	mainMux.HandleFunc("GET /.well-known/security.txt", securityTxt)
 	staticHandler := newStaticHandler(publicRoot)
 	mainMux.Handle("GET /reset.css", staticHandler)
 	mainMux.Handle("GET /styles.css", staticHandler)
@@ -298,6 +299,19 @@ func authenticationLimitResponse(renderer *templates.Renderer) func(http.Respons
 			http.Error(responseWriter, http.StatusText(http.StatusTooManyRequests), http.StatusTooManyRequests)
 		}
 	}
+}
+
+// securityTxt serves RFC 9116 vulnerability-disclosure details. The Expires
+// field is regenerated on every request so it never goes stale.
+func securityTxt(responseWriter http.ResponseWriter, _ *http.Request) {
+	expires := time.Now().UTC().Add(180 * 24 * time.Hour).Format(time.RFC3339)
+	responseWriter.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = fmt.Fprintf(responseWriter,
+		"Contact: mailto:security@bearlysecure.example\n"+
+			"Policy: https://bearlysecure.example/security-policy\n"+
+			"Expires: %s\n",
+		expires,
+	)
 }
 
 func newStaticHandler(publicRoot *os.Root) http.Handler {
