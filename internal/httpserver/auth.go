@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -31,22 +32,24 @@ type authPage struct {
 }
 
 type authHandler struct {
-	accounts       *accounts.Store
-	renderer       *templates.Renderer
-	logger         *logging.Logger
-	mfa            *mfa.Store
-	passwordResets *passwordreset.Store
-	appOrigin      string
+	accounts         *accounts.Store
+	renderer         *templates.Renderer
+	logger           *logging.Logger
+	mfa              *mfa.Store
+	passwordResets   *passwordreset.Store
+	appOrigin        string
+	trustedProxyHops int
 }
 
-func newAuthHandler(accountStore *accounts.Store, mfaStore *mfa.Store, passwordResetStore *passwordreset.Store, renderer *templates.Renderer, logger *logging.Logger, appOrigin string) *authHandler {
+func newAuthHandler(accountStore *accounts.Store, mfaStore *mfa.Store, passwordResetStore *passwordreset.Store, renderer *templates.Renderer, logger *logging.Logger, appOrigin string, trustedProxyHops int) *authHandler {
 	return &authHandler{
-		accounts:       accountStore,
-		renderer:       renderer,
-		logger:         logger,
-		mfa:            mfaStore,
-		passwordResets: passwordResetStore,
-		appOrigin:      appOrigin,
+		accounts:         accountStore,
+		renderer:         renderer,
+		logger:           logger,
+		mfa:              mfaStore,
+		passwordResets:   passwordResetStore,
+		appOrigin:        appOrigin,
+		trustedProxyHops: trustedProxyHops,
 	}
 }
 
@@ -301,8 +304,29 @@ func (handler *authHandler) internalError(responseWriter http.ResponseWriter, re
 	}
 }
 
-func (handler *authHandler) logAuthenticationEvent(_ *http.Request, eventName string, fields map[string]any) {
-	_ = handler.logger.Event(eventName, fields)
+// logAuthenticationEvent records an authentication event with the fields every
+// such event needs for correlation: the request ID, the client IP, the user
+// (or nil when unknown) and a success or failure outcome.
+func (handler *authHandler) logAuthenticationEvent(request *http.Request, eventName string, fields map[string]any) {
+	record := maps.Clone(fields)
+	if record == nil {
+		record = make(map[string]any)
+	}
+	requestID := ""
+	if id, ok := httpx.RequestID(request.Context()); ok {
+		requestID = id.String()
+	}
+	record["requestId"] = requestID
+	record["sourceIp"] = clientIPKeyWithTrustedProxies(handler.trustedProxyHops)(request)
+	if _, hasUserID := record["userId"]; !hasUserID {
+		record["userId"] = nil
+	}
+	outcome := "failure"
+	if success, _ := fields["success"].(bool); success {
+		outcome = "success"
+	}
+	record["outcome"] = outcome
+	_ = handler.logger.Event(eventName, record)
 }
 
 // upgradePasswordHash re-hashes a verified password with the current policy

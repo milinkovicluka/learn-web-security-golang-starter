@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"uuid"
 
 	"github.com/bootdotdev/learn-web-security/internal/httpx"
 	"github.com/bootdotdev/learn-web-security/internal/logging"
@@ -53,6 +54,17 @@ func allowCrossOriginResource(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
 		responseWriter.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
 		next.ServeHTTP(responseWriter, request)
+	})
+}
+
+// requestID gives every request a fresh server-generated ID, returned in the
+// X-Request-ID header and stored in the request context. Client-supplied IDs
+// are ignored so they cannot be used to forge or confuse log correlation.
+func requestID(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
+		id := uuid.NewV4()
+		responseWriter.Header().Set("X-Request-ID", id.String())
+		next.ServeHTTP(responseWriter, request.WithContext(httpx.WithRequestID(request.Context(), id)))
 	})
 }
 
