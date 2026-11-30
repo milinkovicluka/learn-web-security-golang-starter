@@ -14,8 +14,9 @@ WORKDIR /app
 COPY --from=build /out/bearly-secure /out/bearly-attacker-lab ./
 COPY attacker-lab ./attacker-lab
 COPY web ./web
-COPY data/uploads/mystery-shack-tax-exemption.pdf ./data/uploads/mystery-shack-tax-exemption.pdf
-RUN chown bearly:bearly ./data ./data/uploads
+COPY data/fixtures ./data/fixtures
+RUN mkdir -p ./data/uploads \
+    && chown bearly:bearly ./data ./data/uploads
 USER bearly
 EXPOSE 3030 4040
 CMD ["./bearly-secure"]
