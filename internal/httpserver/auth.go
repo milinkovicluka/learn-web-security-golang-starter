@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/bootdotdev/learn-web-security/internal/accounts"
@@ -18,6 +19,7 @@ import (
 	"github.com/bootdotdev/learn-web-security/internal/botdetection"
 	"github.com/bootdotdev/learn-web-security/internal/httpx"
 	"github.com/bootdotdev/learn-web-security/internal/logging"
+	"github.com/bootdotdev/learn-web-security/internal/observability"
 	"github.com/bootdotdev/learn-web-security/internal/templates"
 )
 
@@ -39,6 +41,9 @@ type authHandler struct {
 	passwordResets   *passwordreset.Store
 	appOrigin        string
 	trustedProxyHops int
+
+	failedLoginAlerts   *observability.AuthAlertThreshold
+	passwordResetAlerts *observability.AuthAlertThreshold
 }
 
 func newAuthHandler(accountStore *accounts.Store, mfaStore *mfa.Store, passwordResetStore *passwordreset.Store, renderer *templates.Renderer, logger *logging.Logger, appOrigin string, trustedProxyHops int) *authHandler {
@@ -50,6 +55,9 @@ func newAuthHandler(accountStore *accounts.Store, mfaStore *mfa.Store, passwordR
 		passwordResets:   passwordResetStore,
 		appOrigin:        appOrigin,
 		trustedProxyHops: trustedProxyHops,
+
+		failedLoginAlerts:   observability.NewAuthAlertThreshold("failed_logins", 3, 5*time.Minute, logger),
+		passwordResetAlerts: observability.NewAuthAlertThreshold("password_reset_requests", 3, 10*time.Minute, logger),
 	}
 }
 
@@ -312,21 +320,29 @@ func (handler *authHandler) logAuthenticationEvent(request *http.Request, eventN
 	if record == nil {
 		record = make(map[string]any)
 	}
-	requestID := ""
-	if id, ok := httpx.RequestID(request.Context()); ok {
-		requestID = id.String()
-	}
-	record["requestId"] = requestID
-	record["sourceIp"] = clientIPKeyWithTrustedProxies(handler.trustedProxyHops)(request)
+	requestID, _ := httpx.RequestID(request.Context())
+	sourceIP := clientIPKeyWithTrustedProxies(handler.trustedProxyHops)(request)
+	record["requestId"] = requestID.String()
+	record["sourceIp"] = sourceIP
 	if _, hasUserID := record["userId"]; !hasUserID {
 		record["userId"] = nil
 	}
+	success, _ := fields["success"].(bool)
 	outcome := "failure"
-	if success, _ := fields["success"].(bool); success {
+	if success {
 		outcome = "success"
 	}
 	record["outcome"] = outcome
 	_ = handler.logger.Event(eventName, record)
+
+	// Feed the alert thresholds after the event itself is logged, so a
+	// security_alert always follows the event that triggered it.
+	switch {
+	case eventName == "login_attempt" && !success:
+		handler.failedLoginAlerts.Record(requestID, sourceIP, record["userId"])
+	case eventName == "password_reset_request":
+		handler.passwordResetAlerts.Record(requestID, sourceIP, record["userId"])
+	}
 }
 
 // upgradePasswordHash re-hashes a verified password with the current policy
