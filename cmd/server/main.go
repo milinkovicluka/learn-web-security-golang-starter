@@ -57,6 +57,7 @@ func run(ctx context.Context) error {
 		MaxUploadBytes:          appConfig.MaxUploadBytes,
 		PawPalAPIKey:            appConfig.PawPalAPIKey,
 		DownloadSigningKey:      appConfig.DownloadSigningKey,
+		TrustedProxyHops:        appConfig.TrustedProxyHops,
 		AcornFulfillmentDelay:   appConfig.AcornFulfillmentDelay,
 		DataDirectory:           filepath.Join(workingDirectory, "data"),
 		FixtureDirectory:        filepath.Join(workingDirectory, "data", "fixtures"),

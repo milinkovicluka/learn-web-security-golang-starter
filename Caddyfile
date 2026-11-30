@@ -1,0 +1,6 @@
+# Production TLS boundary: Caddy obtains and renews certificates for the
+# bare domain and redirects HTTP to HTTPS automatically.
+bearly-secure.example {
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	reverse_proxy 127.0.0.1:3030
+}

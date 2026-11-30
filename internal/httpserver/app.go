@@ -44,6 +44,7 @@ type Options struct {
 	MaxUploadBytes          int64
 	PawPalAPIKey            string
 	DownloadSigningKey      [32]byte
+	TrustedProxyHops        int
 	AcornFulfillmentDelay   time.Duration
 	EncryptionKeyring       *storage.Keyring
 	DataDirectory           string
