@@ -19,6 +19,14 @@ var sensitiveFieldNames = map[string]bool{
 	"secret":      true,
 	"adminNotes":  true,
 	"storagePath": true,
+
+	"email":              true,
+	"shippingName":       true,
+	"shippingAddress":    true,
+	"shippingCity":       true,
+	"shippingRegion":     true,
+	"shippingPostalCode": true,
+	"originalName":       true,
 }
 
 type Logger struct {
